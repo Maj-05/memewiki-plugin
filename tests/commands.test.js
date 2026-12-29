@@ -4,8 +4,9 @@ import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { seed } from './fixture.js'
 
-async function loadPlugin(t, withData = true) {
+async function loadPlugin(t, withData = true, maxLength = 600) {
     const root = mkdtempSync(join(tmpdir(), 'memewiki-'))
     t.after(() => rmSync(root, { recursive: true, force: true }))
     mkdirSync(join(root, 'lib/plugins'), { recursive: true })
@@ -17,11 +18,13 @@ async function loadPlugin(t, withData = true) {
         }
     `)
     const dir = join(root, 'plugins/memewiki-plugin')
-    for (const file of ['index.js', 'lib', ...(withData ? ['data'] : [])]) {
+    if (withData) seed(dir, [['YYDS'], ['花🌿']])
+    for (const file of ['index.js', 'lib']) {
         cpSync(new URL('../' + file, import.meta.url), join(dir, file), { recursive: true })
     }
     const { MemeWiki } = await import(pathToFileURL(join(dir, 'index.js')))
     const plugin = new MemeWiki()
+    plugin.config.maxLength = maxLength
     // 按注册顺序分发，处理器返回 false 时继续匹配。
     return async (msg, enabled = true) => {
         plugin.config.enabled = enabled
@@ -62,4 +65,11 @@ test('empty queries ask for a word', async t => {
 test('missing database gives a path-free status', async t => {
     const send = await loadPlugin(t, false)
     assert.equal(await send('#梗百科统计'), '词库不可用，暂时无法统计')
+})
+
+test('commands treat wildcards literally and respect Unicode boundaries', async t => {
+    const send = await loadPlugin(t, true, '[梗百科]「花'.length + 1)
+    assert.equal(await send('#查梗%'), '词库里没收录「%」')
+    assert.equal(await send('#梗百科_'), '词库里没收录「_」')
+    assert.equal(await send('#查梗花'), '[梗百科]「花…')
 })
