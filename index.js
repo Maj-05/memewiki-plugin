@@ -46,9 +46,9 @@ export class MemeWiki extends plugin {
             event: 'message',
             priority: 5000,
             rule: [
-                { reg: '^#梗百科\\s*(.+)$', fnc: 'query' },
-                { reg: '^#查梗\\s*(.+)$', fnc: 'query' },
-                { reg: '^#梗百科统计$', fnc: 'stats' }
+                { reg: '^#梗百科统计$', fnc: 'stats' },
+                { reg: '^#梗百科\\s*(.*)$', fnc: 'query' },
+                { reg: '^#查梗\\s*(.*)$', fnc: 'query' }
             ]
         })
         this.config = loadConfig()
@@ -76,9 +76,10 @@ export class MemeWiki extends plugin {
     }
 
     async stats(e) {
+        if (!this.config.enabled) return false
         const s = await getMemeWikiStats()
-        if (!s.ok) return e.reply(`词库不可用\n${s.dbPath || ''}`)
-        return e.reply(`梗百科词库\n收录：${s.total} 条\n构建：${s.builtAt || '未知'}\n路径：${s.dbPath}`)
+        if (!s.ok) return e.reply('词库不可用，暂时无法统计')
+        return e.reply(`梗百科词库\n收录：${s.total} 条\n构建：${s.builtAt || '未知'}`)
     }
 }
 
