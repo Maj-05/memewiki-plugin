@@ -2,7 +2,7 @@ import plugin from '../../lib/plugins/plugin.js'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { lookupMeme, formatMemeEntry, getMemeWikiStats, setLogger } from './lib/MemeWikiService.js'
+import { lookupMeme, formatMemeEntry, getMemeWikiStats, limitText, setLogger } from './lib/MemeWikiService.js'
 import { extractMemeQuery } from './lib/MemeQueryGate.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -71,8 +71,7 @@ export class MemeWiki extends plugin {
             text = text.replace(/怎么用 \/ 怎么接：[\s\S]*?(?=\n出处与含义：|$)/, '')
         }
         const max = Number(this.config.maxLength) || 600
-        if (text.length > max) text = text.slice(0, max) + '…'
-        return e.reply(text)
+        return e.reply(limitText(text, max))
     }
 
     async stats(e) {
