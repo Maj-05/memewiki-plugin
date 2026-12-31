@@ -10,32 +10,46 @@ const CONFIG_FILE = path.join(__dirname, 'config', 'config.yaml')
 
 setLogger(logger)
 
-/** 极简 yaml 读取，只认 key: value，避免为了一个开关拉依赖 */
+const defaults = { enabled: true, showUsage: true, maxLength: 600 }
+let warned = false
+
+function disableCommands(reason) {
+    if (!warned) logger.warn?.(`[梗百科] ${reason}，已停用指令，请检查配置后重载插件`)
+    warned = true
+    return { ...defaults, enabled: false }
+}
+
+/** 只支持单层 key: value，不对字符串做隐式类型转换。 */
 function loadConfig() {
-    const def = {
-        enabled: true,
-        // 命中词条时是否把「怎么用」也发出来，关掉只发出处
-        showUsage: true,
-        // 单条回复最大字数
-        maxLength: 600
-    }
+    let raw
     try {
-        if (!fs.existsSync(CONFIG_FILE)) return def
-        const raw = fs.readFileSync(CONFIG_FILE, 'utf8')
-        for (const line of raw.split(/\r?\n/)) {
-            const m = /^\s*([A-Za-z_][\w]*)\s*:\s*(.+?)\s*(?:#.*)?$/.exec(line)
-            if (!m) continue
-            const [, k, v] = m
-            if (!(k in def)) continue
-            if (v === 'true') def[k] = true
-            else if (v === 'false') def[k] = false
-            else if (/^\d+$/.test(v)) def[k] = Number(v)
-            else def[k] = v.replace(/^["']|["']$/g, '')
-        }
+        raw = fs.readFileSync(CONFIG_FILE, 'utf8')
     } catch (e) {
-        logger.warn(`[梗百科] 读配置失败，用默认值: ${e.message}`)
+        if (e.code === 'ENOENT') return { ...defaults }
+        return disableCommands('无法读取配置')
     }
-    return def
+
+    const config = { ...defaults }
+    const seen = new Set()
+    for (const [index, line] of raw.split(/\r?\n/).entries()) {
+        const entry = line.split('#', 1)[0].trim()
+        if (!entry) continue
+        const match = /^(enabled|showUsage|maxLength)\s*:\s*(.*)$/.exec(entry)
+        const invalid = () => disableCommands(`配置第 ${index + 1} 行无效`)
+        if (!match || seen.has(match[1])) return invalid()
+        const [, key, value] = match
+        seen.add(key)
+        if (key === 'maxLength') {
+            const n = Number(value)
+            if (!/^\d+$/.test(value) || n < 1 || n > 4096) return invalid()
+            config.maxLength = n
+        } else {
+            if (value !== 'true' && value !== 'false') return invalid()
+            config[key] = value === 'true'
+        }
+    }
+    warned = false
+    return config
 }
 
 export class MemeWiki extends plugin {
@@ -70,8 +84,7 @@ export class MemeWiki extends plugin {
         if (!this.config.showUsage) {
             text = text.replace(/怎么用 \/ 怎么接：[\s\S]*?(?=\n出处与含义：|$)/, '')
         }
-        const max = Number(this.config.maxLength) || 600
-        return e.reply(limitText(text, max))
+        return e.reply(limitText(text, this.config.maxLength))
     }
 
     async stats(e) {
